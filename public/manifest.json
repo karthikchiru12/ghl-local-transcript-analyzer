@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "GHL Transcript Analyzer",
+  "description": "Analyze Voice AI and Conversations AI Agent Logs locally with private prompts.",
+  "version": "0.0.1",
+  "minimum_chrome_version": "116",
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
+  },
+  "permissions": ["activeTab", "scripting", "sidePanel", "storage", "unlimitedStorage"],
+  "action": {
+    "default_title": "Analysis prompts",
+    "default_popup": "src/popup/index.html"
+  },
+  "host_permissions": [
+    "https://*/*",
+    "https://services.leadconnectorhq.com/*",
+    "https://huggingface.co/*",
+    "https://cdn-lfs.huggingface.co/*",
+    "https://cdn-lfs-us-1.huggingface.co/*",
+    "https://cdn-lfs-eu-1.huggingface.co/*"
+  ],
+  "background": {
+    "service_worker": "assets/background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://*/*"],
+      "js": ["assets/page-observer.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://*/*"],
+      "js": ["assets/content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "side_panel": {
+    "default_path": "src/sidepanel/index.html"
+  }
+}
