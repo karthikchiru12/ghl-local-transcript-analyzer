@@ -1,7 +1,7 @@
 import type { ExtractionStatus, GhlAnalysisInput, GhlIdentifiers } from '../shared/types'
 import { mergeVisibleFallback, normalizeAgentLogInteractions, normalizeConversationGeneration, normalizeVoiceCall } from './normalize'
 
-const BASE_URL = 'https://services.leadconnectorhq.com'
+export const DEFAULT_API_BASE_URL = 'https://services.leadconnectorhq.com'
 const VERSION = 'v3'
 
 export class GhlApiError extends Error {
@@ -10,12 +10,26 @@ export class GhlApiError extends Error {
   }
 }
 
-function buildUrl(path: string, params?: Record<string, string | undefined>): string {
-  const url = new URL(path, BASE_URL)
-  for (const [key, value] of Object.entries(params ?? {})) {
-    if (value) url.searchParams.set(key, value)
+export function normalizeApiBaseUrl(value: string | undefined): string {
+  const candidate = value?.trim() || DEFAULT_API_BASE_URL
+  const withProtocol = /^[a-z][a-z\d+.-]*:\/\//i.test(candidate) ? candidate : `https://${candidate}`
+  const url = new URL(withProtocol)
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+    throw new GhlApiError('network-error', 'The API base URL must be an HTTP or HTTPS URL without credentials.')
   }
-  return url.href
+  url.search = ''
+  url.hash = ''
+  const path = url.pathname === '/' ? '' : url.pathname.replace(/\/+$/, '')
+  return `${url.origin}${path}`
+}
+
+function buildUrl(baseUrl: string, path: string, params?: Record<string, string | undefined>): string {
+  const base = new URL(normalizeApiBaseUrl(baseUrl))
+  base.pathname = `${base.pathname.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value) base.searchParams.set(key, value)
+  }
+  return base.href
 }
 
 function requireToken(token: string | undefined): string {
@@ -41,6 +55,7 @@ export async function fetchGhlAnalysisInput(
   visibleFallback: Partial<GhlAnalysisInput>,
   redactSensitiveData: boolean,
   capturedAgentLogResponse?: unknown,
+  apiBaseUrl: string = DEFAULT_API_BASE_URL,
   signal?: AbortSignal,
 ): Promise<GhlAnalysisInput> {
   if (!ids.locationId) throw new GhlApiError('missing-location', 'Could not find the location ID on this page.')
@@ -48,11 +63,11 @@ export async function fetchGhlAnalysisInput(
 
   if (ids.source === 'conversation-ai') {
     if (!ids.messageId) throw new GhlApiError('missing-interaction', 'Could not find the Conversation AI message ID.')
-    const generation = await readJson(buildUrl('/conversation-ai/generations', { messageId: ids.messageId, source: 'conversation' }), requireToken(token), signal)
+    const generation = await readJson(buildUrl(apiBaseUrl, '/conversation-ai/generations', { messageId: ids.messageId, source: 'conversation' }), requireToken(token), signal)
     let messages: unknown
     if (ids.conversationId) {
       try {
-        messages = await readJson(buildUrl(`/conversations/${encodeURIComponent(ids.conversationId)}/messages`), requireToken(token), signal)
+        messages = await readJson(buildUrl(apiBaseUrl, `/conversations/${encodeURIComponent(ids.conversationId)}/messages`), requireToken(token), signal)
       } catch (error) {
         if (error instanceof GhlApiError && ['token-rejected', 'permission-denied'].includes(error.status)) throw error
       }
@@ -74,14 +89,14 @@ export async function fetchGhlAnalysisInput(
     const interactions = capturedAgentLogResponse !== undefined
       ? capturedAgentLogResponse
       : await readJson(
-      buildUrl(`/agent-logs/logs/${encodeURIComponent(ids.callId)}/interactions`, {
-        locationId: ids.locationId,
-        page: '1',
-        limit: '50',
-      }),
-      requireToken(token),
-      signal,
-    )
+        buildUrl(apiBaseUrl, `/agent-logs/logs/${encodeURIComponent(ids.callId)}/interactions`, {
+          locationId: ids.locationId,
+          page: '1',
+          limit: '50',
+        }),
+        requireToken(token),
+        signal,
+      )
     return mergeVisibleFallback(
       normalizeAgentLogInteractions(interactions, {
         locationId: ids.locationId,
@@ -94,11 +109,11 @@ export async function fetchGhlAnalysisInput(
   }
 
   if (!ids.callId) throw new GhlApiError('missing-interaction', 'Could not find the Voice AI call ID.')
-  const call = await readJson(buildUrl(`/voice-ai/dashboard/call-logs/${encodeURIComponent(ids.callId)}`, { locationId: ids.locationId }), requireToken(token), signal)
+  const call = await readJson(buildUrl(apiBaseUrl, `/voice-ai/dashboard/call-logs/${encodeURIComponent(ids.callId)}`, { locationId: ids.locationId }), requireToken(token), signal)
   const callRecord = typeof call === 'object' && call !== null ? call as Record<string, unknown> : {}
   const agentId = ids.agentId ?? (callRecord.agentId ? String(callRecord.agentId) : undefined)
   const agent = agentId
-    ? await readJson(buildUrl(`/voice-ai/agents/${encodeURIComponent(agentId)}`, { locationId: ids.locationId }), requireToken(token), signal)
+    ? await readJson(buildUrl(apiBaseUrl, `/voice-ai/agents/${encodeURIComponent(agentId)}`, { locationId: ids.locationId }), requireToken(token), signal)
     : undefined
   return mergeVisibleFallback(
     normalizeVoiceCall(call, agent, { locationId: ids.locationId, interactionId: ids.interactionId, callId: ids.callId }, redactSensitiveData),
@@ -109,7 +124,4 @@ export async function fetchGhlAnalysisInput(
 
 export function validateAnalysisInput(input: GhlAnalysisInput): void {
   if (!input.transcript.length) throw new GhlApiError('transcript-unavailable', 'No conversation turns were found in this agent log.')
-  if (input.source !== 'agent-logs' && !input.systemPrompt.trim()) {
-    throw new GhlApiError('prompt-unavailable', 'The agent system prompt was not available.')
-  }
 }

@@ -13,6 +13,7 @@
     "default_popup": "src/popup/index.html"
   },
   "host_permissions": [
+    "http://*/*",
     "https://*/*",
     "https://services.leadconnectorhq.com/*",
     "https://huggingface.co/*",
@@ -26,13 +27,13 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://*/*"],
+      "matches": ["http://*/*", "https://*/*"],
       "js": ["assets/page-observer.js"],
       "run_at": "document_start",
       "world": "MAIN"
     },
     {
-      "matches": ["https://*/*"],
+      "matches": ["http://*/*", "https://*/*"],
       "js": ["assets/content.js"],
       "run_at": "document_idle"
     }

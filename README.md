@@ -1,6 +1,6 @@
 # GHL Transcript Analyzer
 
-A thin Manifest V3 extension that reads shared Voice AI and Conversations AI Agent Logs and runs private transcript analysis in Chrome with Granite 4.0 350M. It uses TypeScript and browser DOM APIs, with no React and no backend.
+A thin Manifest V3 extension that reads Voice AI, Conversations AI, and Agent Logs conversations and analyzes them locally in Chrome. Granite 4.0 350M is the default model; Qwen3.5 0.8B is optional. It uses TypeScript and browser DOM APIs, with no React and no backend.
 
 ## Install
 
@@ -13,33 +13,46 @@ npm run build
 
 Then open `chrome://extensions`, enable Developer mode, choose **Load unpacked**, and select this repository's `dist` directory.
 
-Open a call at a route shaped like:
+Open a supported call or conversation page, wait for its data to load, then click **Analyze log** at the bottom-right.
+
+## White Labels And API Host
+
+The observer runs on HTTP and HTTPS pages because GHL installations may use arbitrary white-label hostnames. It detects relevant requests by their API paths instead of requiring a specific hostname.
+
+The API origin is inferred from observed Agent Logs, Voice AI, or Conversation AI requests. If no request has been observed, the configured API base URL is used. Its default is:
 
 ```text
-https://<your-white-label-host>/v2/location/<locationId>/ai-agents/agent-logs/log/<callId>
+https://services.leadconnectorhq.com
 ```
 
-Wait for the log to load, then click **Analyze log** at the bottom-right of the page.
+Set the fallback base URL from the extension popup.
 
-## Voice AI And Conversations AI
+## Local Models
 
-Both channels use the same Agent Logs route. The extension captures the already-authorized interactions response from:
+Choose the local model from the extension popup:
 
-```text
-GET https://services.leadconnectorhq.com/agent-logs/logs/<callId>/interactions?locationId=<locationId>&page=1&limit=50
-```
+- Granite 4.0 350M, default
+- Qwen3.5 0.8B, optional
 
-The page route is also parsed directly, so analysis still works when the request completed before the extension service worker observed it.
-
-White-labelled GHL installations can use arbitrary HTTPS hostnames. Chrome therefore shows a broad page-access permission. The content script performs no work beyond route detection unless the URL matches the GHL Agent Logs route.
+Model files are downloaded from Hugging Face on first use and cached by Chrome. Switching models disposes the active runtime before loading the selected model.
 
 ## Prompts
 
-Click the extension icon to add, edit, copy, enable, disable, or delete analysis prompts. Enabled prompts appear in the side panel. Prompt settings are the only conversation-related values saved in `chrome.storage.local`.
+The extension starts with one JSON conversation-metrics prompt. Use the popup to add, edit, copy, enable, disable, or delete prompts.
+
+The local model receives no system prompt and does not receive the GHL agent prompt. Input uses this structure:
+
+```text
+# Task Instructions
+<selected prompt>
+
+# Conversation to analyze
+<conversation turns>
+```
 
 ## Privacy
 
-For Agent Logs, a page-world observer captures the already-authorized interactions response and passes only that response to the extension. It does not read or store an authentication token for this route. Transcript analysis runs locally; model files are downloaded from Hugging Face and cached by the browser. Transcripts, GHL prompts, requests, and generated results are not sent to an external AI service.
+For Agent Logs, a page-world observer captures the already-authorized interactions response and passes only that response to the extension. It does not store authentication tokens. Transcript analysis runs locally. Transcripts, prompts, requests, and generated results are not sent to an external AI service.
 
 ## Verification
 

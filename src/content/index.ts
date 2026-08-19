@@ -5,9 +5,11 @@ import type { AnalyzeClickedMessage } from '../shared/types'
 const HOST_ID = 'ghl-transcript-analyzer'
 const RESPONSE_EVENT = '__ghl_analyzer_interactions_response_v1'
 const REQUEST_EVENT = '__ghl_analyzer_interactions_request_v1'
+const API_ORIGIN_EVENT = '__ghl_analyzer_api_origin_v1'
 const MAX_CAPTURE_LENGTH = 8_000_000
 let lastHref = ''
 let capturedResponse: { callId: string; locationId?: string; data: unknown } | undefined
+let observedApiBaseUrl: string | undefined
 
 function captureResponse(event: Event): void {
   const detail = (event as CustomEvent<unknown>).detail
@@ -25,7 +27,19 @@ function captureResponse(event: Event): void {
   }
 }
 
+function captureApiOrigin(event: Event): void {
+  const detail = (event as CustomEvent<unknown>).detail
+  if (typeof detail !== 'string') return
+  try {
+    const url = new URL(detail)
+    if (['http:', 'https:'].includes(url.protocol)) observedApiBaseUrl = url.origin
+  } catch {
+    // Ignore malformed request URLs.
+  }
+}
+
 window.addEventListener(RESPONSE_EVENT, captureResponse)
+window.addEventListener(API_ORIGIN_EVENT, captureApiOrigin)
 window.dispatchEvent(new Event(REQUEST_EVENT))
 
 function removeButton(): void {
@@ -48,6 +62,7 @@ async function onAnalyzeClick(button: HTMLButtonElement): Promise<void> {
       identifiers,
       visibleFallback: await adapter.extractVisibleFallback(document),
       capturedAgentLogResponse: capture,
+      observedApiBaseUrl,
     }
     const response = await chrome.runtime.sendMessage(message)
     button.textContent = response?.status === 'ok' ? 'Ready' : 'Try again'
@@ -106,4 +121,5 @@ const routeInterval = window.setInterval(syncRoute, 1000)
 window.addEventListener('pagehide', () => {
   window.clearInterval(routeInterval)
   window.removeEventListener(RESPONSE_EVENT, captureResponse)
+  window.removeEventListener(API_ORIGIN_EVENT, captureApiOrigin)
 }, { once: true })

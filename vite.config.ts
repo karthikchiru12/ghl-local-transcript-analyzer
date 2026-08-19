@@ -4,6 +4,8 @@ import { defineConfig } from 'vite'
 
 const ORT_DIST = resolve(__dirname, 'node_modules/@huggingface/transformers/dist')
 const ORT_LOADER = 'ort-wasm-simd-threaded.jsep.mjs'
+const ORT_WASM_DIST = resolve(__dirname, 'node_modules/onnxruntime-web/dist')
+const ORT_WASM = 'ort-wasm-simd-threaded.jsep.wasm'
 
 export default defineConfig({
   publicDir: 'public',
@@ -15,6 +17,11 @@ export default defineConfig({
           type: 'asset',
           fileName: `assets/ort/${ORT_LOADER}`,
           source: readFileSync(resolve(ORT_DIST, ORT_LOADER)),
+        })
+        this.emitFile({
+          type: 'asset',
+          fileName: `assets/ort/${ORT_WASM}`,
+          source: readFileSync(resolve(ORT_WASM_DIST, ORT_WASM)),
         })
       },
     },

@@ -1,4 +1,4 @@
-import { deleteCachedModel, getGraniteRuntime } from '../inference/granite'
+import { deleteCachedModel, getLocalModelRuntime } from '../inference/granite'
 import { parseJsonOutput, validateSimpleSchema } from '../shared/json-output'
 import { buildEvaluationPrompt } from '../shared/prompt'
 import { loadSettings } from '../shared/settings'
@@ -78,66 +78,68 @@ async function analyze(input: GhlAnalysisInput, template: AnalysisTemplate): Pro
   render()
 
   try {
-    const runtime = await getGraniteRuntime((event) => {
+    const runtime = await getLocalModelRuntime(settings.model, (event) => {
       progress = event.progress === undefined ? event.status : `${event.status} ${Math.round(event.progress)}%`
       updateLive()
     })
-    runtimeDetail = runtime.backend.toUpperCase()
+    runtimeDetail = `${settings.model === 'granite-350m' ? 'Granite 350M' : 'Qwen3.5 0.8B'} / ${runtime.backend.toUpperCase()}`
     const instruction = draftInstruction.trim() || template.instruction
     tokenCount = await runtime.countTokens(buildEvaluationPrompt(input, instruction))
     const chunks = await chunkTranscriptByBudget({ count: (text) => runtime.countTokens(text) }, input, instruction, settings.safeInputTokenBudget)
 
-    if (chunks.length > 1) resultText = `Transcript split into ${chunks.length} local passes.\n\n`
-    const partials: string[] = []
-    for (const chunk of chunks) {
-      const chunkInstruction = chunks.length > 1
-        ? `${instruction}\nReturn concise findings for this transcript section only.`
-        : instruction
-      const before = resultText.length
-      const text = await runtime.generate(chunk, chunkInstruction, {
+    const generatePass = async (passInput: GhlAnalysisInput, passInstruction: string, label: string): Promise<string> => {
+      let streamed = ''
+      resultText = label
+      updateLive()
+      const generated = await runtime.generate(passInput, passInstruction, {
         maxNewTokens: settings.maxNewTokens,
-        signal: abortController.signal,
+        signal: abortController?.signal,
         onProgress: (event) => {
           progress = event.status
           updateLive()
         },
         onToken: (token) => {
-          resultText += token
+          streamed += token
+          resultText = label + streamed
           updateLive()
         },
       })
-      if (resultText.length === before) resultText += text
-      partials.push(text)
+      const finalText = generated.trim() || streamed.trim()
+      resultText = finalText
+      updateLive()
+      return finalText
+    }
+
+    const partials: string[] = []
+    for (let index = 0; index < chunks.length; index += 1) {
+      const chunkInstruction = instruction
+      const label = chunks.length > 1 ? `Analyzing section ${index + 1} of ${chunks.length}...\n\n` : ''
+      partials.push(await generatePass(chunks[index], chunkInstruction, label))
     }
 
     if (chunks.length > 1) {
-      resultText += '\n\nFinal result\n\n'
       const aggregateInput: GhlAnalysisInput = {
         ...input,
-        transcript: [{ role: 'system', content: partials.join('\n\n---\n\n') }],
+        transcript: [{ role: 'unknown', content: partials.join('\n\n---\n\n') }],
       }
-      const before = resultText.length
-      const aggregate = await runtime.generate(aggregateInput, `${instruction}\nCombine the findings into one final answer.`, {
-        maxNewTokens: settings.maxNewTokens,
-        signal: abortController.signal,
-        onProgress: (event) => {
-          progress = event.status
-          updateLive()
-        },
-        onToken: (token) => {
-          resultText += token
-          updateLive()
-        },
-      })
-      if (resultText.length === before) resultText += aggregate
+      resultText = await generatePass(
+        aggregateInput,
+        instruction,
+        'Combining section findings...\n\n',
+      )
+    } else {
+      resultText = partials[0] ?? ''
     }
 
+    if (!resultText.trim()) throw new Error('The model completed without returning text.')
     if (template.outputFormat === 'json') {
       const parsed = parseJsonOutput(resultText)
       const validated = parsed.ok ? validateSimpleSchema(parsed.value, template.schema) : parsed
-      if (!validated.ok) resultText += `\n\nJSON validation: ${validated.error}`
+      progress = validated.ok ? 'Complete' : `Complete, invalid JSON: ${validated.error}`
+    } else {
+      progress = 'Complete'
     }
-    progress = 'Complete'
+    updateLive()
   } catch (error) {
     progress = error instanceof DOMException && error.name === 'AbortError'
       ? 'Stopped'
@@ -267,6 +269,15 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage) => {
   selectedTemplateId = ''
   draftInstruction = ''
   render()
+})
+
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== 'local' || !changes.settings || running) return
+  void loadSettings().then((loaded) => {
+    settings = loaded
+    runtimeDetail = ''
+    render()
+  })
 })
 
 Promise.all([

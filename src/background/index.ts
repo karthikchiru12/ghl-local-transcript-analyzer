@@ -52,17 +52,18 @@ async function handleAnalyze(message: AnalyzeClickedMessage, sender: chrome.runt
     }
 
     const settings = await loadSettings()
+    const apiBaseUrl = message.observedApiBaseUrl ?? settings.apiBaseUrl
     const input = await fetchGhlAnalysisInput(
       message.identifiers,
       token,
       message.visibleFallback,
       settings.redactSensitiveData,
       capturedResponse,
+      apiBaseUrl,
     )
     validateAnalysisInput(input)
 
     const warnings: string[] = []
-    if (!input.systemPrompt.trim()) warnings.push('Agent prompt was not included by the interactions response. Analysis uses the conversation only.')
     if (input.metadata.usedVisibleFallback) warnings.push('Some data came from the visible page because the response was incomplete.')
     return { status: 'ok', input, warnings }
   } catch (error) {

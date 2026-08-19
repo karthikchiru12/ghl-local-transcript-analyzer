@@ -1,6 +1,7 @@
 export type GhlSource = 'conversation-ai' | 'voice-ai' | 'agent-logs'
 export type TranscriptRole = 'user' | 'assistant' | 'system' | 'unknown'
 export type AnalysisOutputFormat = 'markdown' | 'text' | 'json'
+export type LocalModel = 'granite-350m' | 'qwen-3.5-0.8b'
 
 export interface TranscriptTurn {
   role: TranscriptRole
@@ -42,6 +43,8 @@ export interface AnalysisTemplate {
 }
 
 export interface ExtensionSettings {
+  apiBaseUrl: string
+  model: LocalModel
   redactSensitiveData: boolean
   safeInputTokenBudget: number
   maxNewTokens: number
@@ -73,6 +76,7 @@ export interface AnalyzeClickedMessage {
   identifiers: GhlIdentifiers
   visibleFallback: Partial<GhlAnalysisInput>
   capturedAgentLogResponse?: unknown
+  observedApiBaseUrl?: string
 }
 
 export interface AnalysisInputMessage {

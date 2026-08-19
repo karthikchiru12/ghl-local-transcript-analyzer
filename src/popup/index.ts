@@ -1,5 +1,6 @@
+import { normalizeApiBaseUrl } from '../ghl/api-client'
 import { makeTemplateId, loadSettings, saveSettings } from '../shared/settings'
-import type { AnalysisOutputFormat, AnalysisTemplate, ExtensionSettings } from '../shared/types'
+import type { AnalysisOutputFormat, AnalysisTemplate, ExtensionSettings, LocalModel } from '../shared/types'
 import './style.css'
 
 const app = document.querySelector<HTMLElement>('#app')
@@ -29,10 +30,57 @@ function setNotice(value: string): void {
   }, 1600)
 }
 
-async function persist(templates: AnalysisTemplate[]): Promise<void> {
-  settings = { ...settings, templates }
+async function persistSettings(next: ExtensionSettings): Promise<void> {
+  settings = next
   await saveSettings(settings)
   render()
+}
+
+async function persist(templates: AnalysisTemplate[]): Promise<void> {
+  await persistSettings({ ...settings, templates })
+}
+
+function optionsPanel(): HTMLElement {
+  const baseUrl = el('input', {
+    value: settings.apiBaseUrl,
+    placeholder: 'https://services.leadconnectorhq.com',
+    inputMode: 'url',
+    spellcheck: false,
+  })
+  const model = el('select', { ariaLabel: 'Local model' })
+  const models: Array<{ value: LocalModel; label: string }> = [
+    { value: 'granite-350m', label: 'Granite 4.0 350M' },
+    { value: 'qwen-3.5-0.8b', label: 'Qwen3.5 0.8B' },
+  ]
+  for (const item of models) {
+    const option = el('option', { value: item.value, textContent: item.label })
+    option.selected = settings.model === item.value
+    model.append(option)
+  }
+
+  const apply = el('button', { className: 'primary', textContent: 'Apply' })
+  apply.addEventListener('click', () => {
+    try {
+      const next: ExtensionSettings = {
+        ...settings,
+        apiBaseUrl: normalizeApiBaseUrl(baseUrl.value),
+        model: model.value as LocalModel,
+      }
+      void persistSettings(next).then(() => setNotice('Options saved'))
+    } catch (error) {
+      baseUrl.focus()
+      setNotice(error instanceof Error ? error.message : 'Invalid base URL')
+    }
+  })
+
+  return el('section', { className: 'options-panel' }, [
+    el('h2', { textContent: 'Options' }),
+    el('div', { className: 'option-fields' }, [
+      el('label', {}, ['API base URL', baseUrl]),
+      el('label', {}, ['Local model', model]),
+      apply,
+    ]),
+  ])
 }
 
 function formatSelect(value: AnalysisOutputFormat): HTMLSelectElement {
@@ -138,9 +186,10 @@ function render(): void {
 
   app.replaceChildren(
     el('header', {}, [
-      el('div', {}, [el('h1', { textContent: 'Analysis prompts' }), el('p', { textContent: `${enabledCount} enabled` })]),
+      el('div', {}, [el('h1', { textContent: 'Transcript Analyzer' }), el('p', { textContent: `${enabledCount} prompt${enabledCount === 1 ? '' : 's'} enabled` })]),
       el('span', { className: notice ? 'notice visible' : 'notice', textContent: notice }),
     ]),
+    optionsPanel(),
     editor(),
     list,
   )

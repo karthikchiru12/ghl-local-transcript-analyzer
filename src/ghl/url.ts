@@ -1,14 +1,9 @@
 import type { GhlIdentifiers, GhlSource } from '../shared/types'
 
-const SUPPORTED_HOSTS = ['app.gohighlevel.com', 'app.leadconnectorhq.com']
 const AGENT_LOG_PAGE = /\/v2\/location\/[^/]+\/ai-agents\/agent-logs\/log\/[^/?]+/i
 
-export function isSupportedGhlHost(hostname: string): boolean {
-  return SUPPORTED_HOSTS.includes(hostname) || hostname.endsWith('.leadconnectorhq.com')
-}
-
 export function isSupportedGhlPage(url: URL): boolean {
-  return isSupportedGhlHost(url.hostname) || AGENT_LOG_PAGE.test(url.pathname)
+  return AGENT_LOG_PAGE.test(url.pathname) || Boolean(inferSource(url))
 }
 
 export function parseLocationId(url: URL): string | undefined {

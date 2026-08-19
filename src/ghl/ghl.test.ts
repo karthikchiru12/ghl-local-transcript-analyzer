@@ -21,6 +21,8 @@ describe('GHL URL parsing and adapters', () => {
       interactionId: 'call_test_456',
     })
     expect(isSupportedGhlPage(url)).toBe(true)
+    expect(isSupportedGhlPage(new URL('https://voice.example.test/v2/location/loc/voice-ai/dashboard/call-logs/call'))).toBe(true)
+    expect(isSupportedGhlPage(new URL('https://chat.example.test/v2/location/loc/conversations/conv?messageId=msg'))).toBe(true)
   })
 
   it('parses the interactions request URL', () => {

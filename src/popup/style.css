@@ -112,3 +112,17 @@ button.danger:hover { background: #fff0ef; }
 .toggle input:focus-visible + span { outline: 3px solid rgba(51, 134, 104, .2); }
 .inline-editor { padding: 10px; border-top: 1px solid #e3e7e5; background: #f9faf9; }
 .empty { padding: 20px 0; color: #66706c; text-align: center; font-size: 12px; }
+
+.options-panel {
+  display: grid;
+  gap: 9px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #d8dedb;
+}
+.option-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 142px auto;
+  align-items: end;
+  gap: 8px;
+}
+.option-fields .primary { min-width: 62px; }
