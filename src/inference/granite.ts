@@ -46,16 +46,17 @@ async function canUseWebGpu(): Promise<boolean> {
   }
 }
 
-function configureTransformers(): void {
+function configureTransformers(backend: Backend): void {
   env.allowRemoteModels = true
   env.allowLocalModels = false
   env.useBrowserCache = true
   const wasm = env.backends.onnx.wasm
   if (!wasm) throw new Error('Transformers.js ONNX WASM backend is unavailable.')
   wasm.numThreads = 1
+  const variant = backend === 'webgpu' ? 'jsep' : 'asyncify'
   wasm.wasmPaths = {
-    mjs: chrome.runtime.getURL('assets/ort/ort-wasm-simd-threaded.jsep.mjs'),
-    wasm: chrome.runtime.getURL('assets/ort/ort-wasm-simd-threaded.jsep.wasm'),
+    mjs: chrome.runtime.getURL(`assets/ort/ort-wasm-simd-threaded.${variant}.mjs`),
+    wasm: chrome.runtime.getURL(`assets/ort/ort-wasm-simd-threaded.${variant}.wasm`),
   }
 }
 
@@ -85,12 +86,12 @@ function tokenLength(inputIds: unknown, fallbackText: string): number {
 }
 
 async function createRuntime(model: LocalModel, onProgress: ProgressCallback): Promise<LocalModelRuntime> {
-  configureTransformers()
   const backends: Backend[] = await canUseWebGpu() ? ['webgpu', 'wasm'] : ['wasm']
   let lastError: unknown
 
   for (const backend of backends) {
     try {
+      configureTransformers(backend)
       const generator = await createPipeline(model, backend, onProgress)
       const tokenizer = await createTokenizer(model, onProgress)
       return {

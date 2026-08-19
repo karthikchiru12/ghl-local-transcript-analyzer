@@ -2,10 +2,12 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
 
-const ORT_DIST = resolve(__dirname, 'node_modules/@huggingface/transformers/dist')
-const ORT_LOADER = 'ort-wasm-simd-threaded.jsep.mjs'
-const ORT_WASM_DIST = resolve(__dirname, 'node_modules/onnxruntime-web/dist')
-const ORT_WASM = 'ort-wasm-simd-threaded.jsep.wasm'
+const ORT_DIST = resolve(__dirname, 'node_modules/onnxruntime-web/dist')
+const ORT_ASSETS = [
+  ['ort-wasm-simd-threaded.jsep.mjs', ORT_DIST],
+  ['ort-wasm-simd-threaded.jsep.wasm', ORT_DIST],
+  ['ort-wasm-simd-threaded.asyncify.mjs', ORT_DIST],
+] as const
 
 export default defineConfig({
   publicDir: 'public',
@@ -13,16 +15,13 @@ export default defineConfig({
     {
       name: 'bundle-onnx-runtime-loader',
       generateBundle() {
-        this.emitFile({
-          type: 'asset',
-          fileName: `assets/ort/${ORT_LOADER}`,
-          source: readFileSync(resolve(ORT_DIST, ORT_LOADER)),
-        })
-        this.emitFile({
-          type: 'asset',
-          fileName: `assets/ort/${ORT_WASM}`,
-          source: readFileSync(resolve(ORT_WASM_DIST, ORT_WASM)),
-        })
+        for (const [name, directory] of ORT_ASSETS) {
+          this.emitFile({
+            type: 'asset',
+            fileName: `assets/ort/${name}`,
+            source: readFileSync(resolve(directory, name)),
+          })
+        }
       },
     },
   ],
